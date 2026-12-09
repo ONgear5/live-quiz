@@ -1,0 +1,17 @@
+{
+  "title": "NCQC 2026 Live Quiz",
+  "instructions": "1. One phone per team.\n2. Scan the QR code and select your team (or create a new one), then enter an email.\n3. Each question has 30 seconds. Some questions need TWO answers: select both, then tap Submit.\n4. Answers cannot be changed once submitted.\n5. 100 points per fully correct answer. Ties are broken by total time taken.",
+  "team_names": [],
+  "questions": [
+    { "text": "The PDCA cycle\nWhich TWO actions belong to the Check step?", "options": ["Roll out the change everywhere", "Plan the first trial", "Compare trial results with the goal", "Analyse what the trial taught you"], "correct": [2, 3], "time": 30 },
+    { "text": "Collecting defect data\nWhich tool is best for recording how often each defect occurs?", "options": ["Scatter diagram", "Flowchart", "Check sheet", "Fishbone diagram"], "correct": [2], "time": 30 },
+    { "text": "Testing a change\nA team wants to try a new inspection method. What best matches the Do step of PDCA?", "options": ["Publish a permanent standard first", "Assume the method will work", "Skip straight to final results", "Run a small-scale trial"], "correct": [3], "time": 30 },
+    { "text": "Mistake-proofing\nWhich example best illustrates poka-yoke?", "options": ["A monthly defect report", "A fixture that prevents reversed assembly", "An annual quality award", "A larger sample for inspection"], "correct": [1], "time": 30 },
+    { "text": "Prevention costs\nWhich TWO examples are prevention costs?", "options": ["Training before a new process starts", "Scrapping defective parts", "Planning quality requirements", "Repairing a returned product"], "correct": [0, 2], "time": 30 },
+    { "text": "A control-chart signal\nWhich observation is above the upper control limit?", "options": ["Observation 2", "Observation 4", "Observation 6", "Observation 8"], "correct": [2], "time": 30, "image": "/charts/q6-control-chart.svg" },
+    { "text": "The seven basic tools\nWhich TWO are among the seven basic quality tools?", "options": ["Organisation chart", "Project budget", "Histogram", "Scatter diagram"], "correct": [2, 3], "time": 30 },
+    { "text": "Reading a distribution\nWhich measurement interval contains the most parts?", "options": ["9.7–9.8 mm", "9.8–9.9 mm", "9.9–10.0 mm", "10.0–10.1 mm"], "correct": [2], "time": 30, "image": "/charts/q8-histogram.svg" },
+    { "text": "Internal failure costs\nTrue or false: rework needed to fix a defect before delivery is an internal failure cost.", "options": ["True", "False"], "correct": [0], "time": 30 },
+    { "text": "Sustaining improvement\nA trial meets its goal and the team verifies the result. What best fits the Act step?", "options": ["Keep the new method undocumented", "Return to the old method immediately", "Stop tracking the process", "Standardise the change and plan further improvement"], "correct": [3], "time": 30 }
+  ]
+}
