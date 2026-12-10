@@ -12,7 +12,9 @@ export default function Host() {
   const { data, error, reload } = useLive(code, `/api/host/${code}`, 2000)
   const game = data?.game
   const q = data?.quiz.questions[game?.q_idx]
-  const left = useSecondsLeft(game?.phase === 'question' && game.q_started_at, q?.time, data?.offset)
+  const timed = data?.quiz.use_timer !== false
+  // null when there is no timer: the question stays open until "End question".
+  const left = useSecondsLeft(game?.phase === 'question' && timed && game.q_started_at, q?.time, data?.offset)
 
   async function act(action) {
     await fetch(`/api/host/${code}`, { method: 'POST', body: JSON.stringify({ action }) })
@@ -71,7 +73,7 @@ export default function Host() {
       <main className="screen">
         <div className="bar">
           <span>Question {game.q_idx + 1} / {total}</span>
-          {reveal ? <span>Results</span> : <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span>}
+          {reveal ? <span>Scoreboard</span> : left !== null ? <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span> : <span>No timer</span>}
           <span>{answered} / {teams.length} answered</span>
         </div>
         <h1 className="qtext pre" style={reveal ? { fontSize: 34 } : undefined}>{q.text}</h1>
@@ -92,7 +94,9 @@ export default function Host() {
           {reveal ? (
             <button className="big" onClick={() => act('next')}>{isLast ? 'Final results 🏆' : 'Next question ▶'}</button>
           ) : (
-            <button className="ghost" onClick={() => act('reveal')}>End question now</button>
+            <button className={timed ? 'ghost' : 'big'} onClick={() => act('reveal')}>
+              {timed ? 'End question now' : 'End question ▶ Scoreboard'}
+            </button>
           )}
           {!(reveal && isLast) && <button className="ghost" onClick={stop}>Stop quiz</button>}
         </div>

@@ -5,13 +5,13 @@ import { LETTERS } from '@/lib/live'
 
 const blankQ = () => ({ text: '', options: ['', '', '', ''], correct: [0], time: 30, image: '' })
 const DEFAULT_INSTRUCTIONS =
-  '1. One phone per team.\n2. Scan the QR code (or open the link) and enter your team name and email.\n3. Each question has 30 seconds. Tap your answer, you cannot change it.\n4. 100 points per correct answer. Ties are broken by total time taken.'
+  '1. One phone per team.\n2. Scan the QR code (or open the link) and enter your team name and email.\n3. Select your answer and tap Submit. You cannot change it after submitting.\n4. 100 points per correct answer. Ties are broken by total time taken.'
 
 export default function EditQuiz() {
   const { id } = useParams()
   const isNew = id === 'new'
   const router = useRouter()
-  const [quiz, setQuiz] = useState(isNew ? { title: '', instructions: DEFAULT_INSTRUCTIONS, team_names: '', questions: [blankQ()] } : null)
+  const [quiz, setQuiz] = useState(isNew ? { title: '', instructions: DEFAULT_INSTRUCTIONS, team_names: '', use_timer: true, questions: [blankQ()] } : null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -22,6 +22,7 @@ export default function EditQuiz() {
       const j = await r.json()
       if (!r.ok) return setError(j.error)
       j.team_names = (j.team_names || []).join('\n')
+      j.use_timer = j.use_timer !== false
       j.questions = j.questions.map(q => ({
         ...q,
         correct: [].concat(q.correct),
@@ -66,6 +67,10 @@ export default function EditQuiz() {
         <label htmlFor="teams">Team names (optional, one per line). Teams pick from this list or create a new one.</label>
         <textarea id="teams" rows={5} value={quiz.team_names} onChange={e => set({ team_names: e.target.value })}
           placeholder={'Red Dragons\nBlue Whales\nGreen Giants'} />
+        <label className="row" style={{ flexWrap: 'nowrap', color: 'var(--text)', fontSize: 16 }}>
+          <input type="checkbox" checked={quiz.use_timer} onChange={e => set({ use_timer: e.target.checked })} style={{ width: 22 }} />
+          Use timer: a question closes on its own when its time limit runs out. Untick to keep each question open until you click End question.
+        </label>
       </div>
 
       {quiz.questions.map((q, i) => (

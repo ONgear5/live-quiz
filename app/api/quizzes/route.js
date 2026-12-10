@@ -52,5 +52,6 @@ function parseQuiz(b) {
     if (n.length > 40) return { error: `Team name too long (max 40): ${n}` }
     if (!team_names.some(t => t.toLowerCase() === n.toLowerCase())) team_names.push(n)
   }
-  return { row: { title, instructions: String(b.instructions || '').trim(), questions, team_names } }
+  const use_timer = b.use_timer !== false
+  return { row: { title, instructions: String(b.instructions || '').trim(), questions, team_names, use_timer } }
 }

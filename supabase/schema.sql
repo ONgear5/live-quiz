@@ -9,6 +9,7 @@ create table quizzes (
   -- [{ "text": "...", "options": ["A","B","C","D"], "correct": [0], "time": 30, "image": "/charts/x.svg" }]
   questions jsonb not null default '[]',
   team_names text[] not null default '{}',   -- optional pre-registered teams for the join list
+  use_timer boolean not null default true,   -- false: questions stay open until the host ends them
   created_at timestamptz not null default now()
 );
 

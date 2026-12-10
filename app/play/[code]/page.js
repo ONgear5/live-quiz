@@ -17,10 +17,10 @@ export default function Play() {
 
   const url = team === undefined ? null : `/api/play/${code}${team ? `?team=${team}` : ''}`
   const { data, error, reload } = useLive(code, url, 5000)
-  const left = useSecondsLeft(data?.phase === 'question' && data.q_started_at, data?.question?.time, data?.offset)
+  const left = useSecondsLeft(data?.phase === 'question' && data.timed && data.q_started_at, data?.question?.time, data?.offset)
 
   const [picked, setPicked] = useState(null) // { q, choice } locks buttons instantly
-  const [sel, setSel] = useState({ q: null, list: [] }) // multi-select picks before submit
+  const [sel, setSel] = useState({ q: null, list: [] }) // picks before Submit (can still change)
   const [msg, setMsg] = useState('')
   useEffect(() => setMsg(''), [data?.q_idx, data?.phase])
 
@@ -43,11 +43,11 @@ export default function Play() {
     const mine = data.myChoice ?? (picked?.q === data.q_idx ? picked.choice : null)
     const chosen = sel.q === data.q_idx ? sel.list : []
     const multi = q.picks > 1
-    const locked = mine !== null || left === 0
+    const locked = mine !== null || left === 0 // left is null when there is no timer
 
+    // Tapping only selects; nothing is sent until Submit.
     function tap(i) {
-      if (!multi) return answer([i])
-      const list = chosen.includes(i) ? chosen.filter(x => x !== i) : [...chosen, i].slice(-q.picks)
+      const list = !multi ? [i] : chosen.includes(i) ? chosen.filter(x => x !== i) : [...chosen, i].slice(-q.picks)
       setSel({ q: data.q_idx, list })
     }
 
@@ -67,11 +67,11 @@ export default function Play() {
         {head}
         <div className="row spread">
           <span className="muted">Question {data.q_idx + 1} / {data.total}</span>
-          <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span>
+          {left !== null && <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span>}
         </div>
         <div className="qtext pre">{q.text}</div>
         {q.image && <img className="qimg" src={q.image} alt="" />}
-        <div className="muted">{multi ? `Select ${q.picks} answers, then Submit` : 'Select ONE answer'}</div>
+        <div className="muted">{multi ? `Select ${q.picks} answers, then tap Submit` : 'Select ONE answer, then tap Submit'}</div>
         <div className="opts">
           {q.options.map((o, i) => (
             <button key={i}
@@ -81,13 +81,11 @@ export default function Play() {
             </button>
           ))}
         </div>
-        {multi && !locked && (
-          <button className="big" disabled={chosen.length !== q.picks} onClick={() => answer(chosen)}>
-            Submit ({chosen.length}/{q.picks})
-          </button>
-        )}
+        <button className="big" disabled={locked || chosen.length !== q.picks} onClick={() => answer(chosen)}>
+          Submit
+        </button>
         <p className="center muted">
-          {mine ? `Answer locked: ${mine.map(c => LETTERS[c]).join(' + ')}. Waiting for results…` : left === 0 ? "Time's up!" : ''}
+          {mine ? 'Answer submitted. Waiting for results…' : left === 0 ? "Time's up!" : ''}
         </p>
         {msg && <p className="error center">{msg}</p>}
       </main>

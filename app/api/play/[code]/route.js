@@ -17,6 +17,7 @@ export async function GET(req, { params }) {
     total: qs.length,
     title: g.quiz.title,
     q_started_at: g.q_started_at,
+    timed: g.quiz.use_timer !== false,
     serverNow: Date.now(),
   }
   const q = qs[g.q_idx]
@@ -70,7 +71,8 @@ export async function POST(req, { params }) {
     if (g.phase !== 'question' || g.q_idx !== Number(b.q_idx)) return fail('This question is closed.')
     const q = g.quiz.questions[g.q_idx]
     const ms = Date.now() - Date.parse(g.q_started_at)
-    if (ms > q.time * 1000 + 1500) return fail("Time's up!") // 1.5s grace for network lag
+    const timed = g.quiz.use_timer !== false
+    if (timed && ms > q.time * 1000 + 1500) return fail("Time's up!") // 1.5s grace for network lag
     const correct = correctOf(q)
     const choice = normChoice(b.choice)
     if (choice.length !== correct.length) return fail(`Select ${correct.length} answer(s).`)
@@ -85,7 +87,7 @@ export async function POST(req, { params }) {
       q_idx: g.q_idx,
       choice,
       points: sameSet(choice, correct) ? 100 : 0, // multi-select: all-or-nothing
-      ms: Math.min(Math.max(ms, 0), q.time * 1000),
+      ms: timed ? Math.min(Math.max(ms, 0), q.time * 1000) : Math.max(ms, 0),
     })
     if (error) return error.code === '23505' ? fail('Already answered.', 409) : fail(error.message, 500)
 
