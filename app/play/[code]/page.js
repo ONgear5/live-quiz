@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { useLive, useSecondsLeft, LETTERS, secs } from '@/lib/live'
+import { useLive, useSecondsLeft, LETTERS, secs, place, Confetti } from '@/lib/live'
 
 const store = {
   get: k => { try { return localStorage.getItem(k) } catch { return null } },
@@ -85,7 +85,9 @@ export default function Play() {
           Submit
         </button>
         <p className="center muted">
-          {mine ? 'Answer submitted. Waiting for results…' : left === 0 ? "Time's up!" : ''}
+          {mine
+            ? `Answer submitted${data.myMs !== null ? ` in ${secs(data.myMs)}` : ''}. Waiting for results…`
+            : left === 0 ? "Time's up!" : ''}
         </p>
         {msg && <p className="error center">{msg}</p>}
       </main>
@@ -102,6 +104,7 @@ export default function Play() {
         <div className="big-msg">
           <div className="badge">{mine === null ? '⏱️' : right ? '✅' : '❌'}</div>
           <div>{mine === null ? 'No answer' : right ? 'Correct! +100' : 'Wrong'}</div>
+          {mine !== null && <p>⏱️ You answered in <b>{secs(data.myMs)}</b></p>}
           <p className="muted">Answer: {data.correct.map(c => `${LETTERS[c]}. ${q.options[c]}`).join(' + ')}</p>
           <p>You are <b>#{data.me.rank}</b> of {data.me.of}</p>
           <p className="muted">Look at the main screen for the leaderboard</p>
@@ -114,11 +117,12 @@ export default function Play() {
   const won = data.me.rank === 1
   return (
     <main className="phone">
+      {data.me.rank <= 3 && <Confetti count={won ? 90 : 40} />}
       <div className="big-msg">
-        <div className="badge">{won ? '🏆' : '🎉'}</div>
+        <div className="badge">{won ? '🏆' : data.me.rank <= 3 ? place(data.me.rank) : '🎉'}</div>
         <h2>{won ? 'Your team won!' : `Winner: ${data.winner}`}</h2>
-        <p>{data.team} finished <b>#{data.me.rank}</b> of {data.me.of}</p>
-        <p className="muted">{data.me.score} points · {secs(data.me.ms)}</p>
+        <p>{data.team} finished <b>{place(data.me.rank)}</b> of {data.me.of}</p>
+        <p className="muted">{data.me.score} points · total time {secs(data.me.ms)}</p>
       </div>
     </main>
   )

@@ -39,7 +39,9 @@ export async function GET(req, { params }) {
     const board = leaderboard(qs, teams, answers, closedCount(g))
     const row = board.find(r => r.id === teamId)
     out.team = me.name
-    out.myChoice = answers.find(a => a.team_id === teamId && a.q_idx === g.q_idx)?.choice ?? null
+    const mine = answers.find(a => a.team_id === teamId && a.q_idx === g.q_idx)
+    out.myChoice = mine?.choice ?? null
+    out.myMs = mine?.ms ?? null
     out.me = { rank: row.rank, score: row.score, ms: row.ms, of: board.length }
     if (g.phase === 'ended') out.winner = board[0]?.name
   }

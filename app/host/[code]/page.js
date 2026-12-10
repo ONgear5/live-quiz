@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { QRCodeSVG } from 'qrcode.react'
-import { useLive, useSecondsLeft, LETTERS, secs } from '@/lib/live'
+import { useLive, useSecondsLeft, LETTERS, secs, place, Confetti } from '@/lib/live'
 import { correctOf } from '@/lib/board'
 
 // The projector screen. Organiser drives the game from here.
@@ -108,10 +108,12 @@ export default function Host() {
   const max = Math.max(1, ...board.map(r => r.score))
   return (
     <main className="screen">
+      {board[0] && <Confetti />}
       <h1 className="center">{quiz.title}: Final results</h1>
       {board[0] ? (
         <div className="winner">
-          <div className="muted">🏆 And the winner is…</div>
+          <div className="trophy">🏆</div>
+          <div className="muted">And the winner is…</div>
           <div className="name">{board[0].name}</div>
           <div>{board[0].score} points in {secs(board[0].ms)}</div>
         </div>
@@ -121,7 +123,7 @@ export default function Host() {
       <div className="card chart">
         {board.map(r => (
           <div key={r.id} className="line">
-            <div className="label">#{r.rank} {r.name}</div>
+            <div className="label">{place(r.rank)} {r.name}</div>
             <div>
               <div className="fill" style={{ width: `${Math.max(2, (r.score / max) * 100)}%` }}>
                 {r.score} pts <span>· {secs(r.ms)}</span>
@@ -131,6 +133,7 @@ export default function Host() {
         ))}
       </div>
       <div className="actions">
+        <button onClick={() => (window.location.href = `/api/host/${code}/csv`)}>⬇ Download results (CSV)</button>
         <button className="ghost" onClick={() => router.push('/admin')}>Back to quizzes</button>
       </div>
     </main>
@@ -142,12 +145,12 @@ function Board({ rows }) {
     <div className="card" style={{ padding: 8 }}>
       <table>
         <thead>
-          <tr><th>#</th><th>Team</th><th className="num">Score</th><th className="num">Time taken</th></tr>
+          <tr><th>Rank</th><th>Team</th><th className="num">Score</th><th className="num">Time taken</th></tr>
         </thead>
         <tbody>
           {rows.map(r => (
             <tr key={r.id} className={r.rank === 1 ? 'top' : ''}>
-              <td>{r.rank}</td><td>{r.name}</td><td className="num">{r.score}</td><td className="num">{secs(r.ms)}</td>
+              <td>{place(r.rank)}</td><td>{r.name}</td><td className="num">{r.score}</td><td className="num">{secs(r.ms)}</td>
             </tr>
           ))}
         </tbody>

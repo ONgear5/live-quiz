@@ -90,6 +90,12 @@ tr.top td { color: var(--accent); font-weight: 700; }
 .winner { text-align: center; padding: 24px; border-radius: 16px; background: linear-gradient(135deg, #3a2a00, #1b1f3b); border: 2px solid var(--accent); }
 .winner .name { font-size: 80px; font-weight: 900; color: var(--accent); animation: pop 1.2s ease-out; }
 @keyframes pop { 0% { transform: scale(0.3); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+.winner .trophy { font-size: 72px; display: inline-block; animation: bounce 1.4s ease-in-out infinite; }
+@keyframes bounce { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-14px) rotate(6deg); } }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+.confetti i { position: absolute; top: -20px; border-radius: 2px; animation-name: fall; animation-timing-function: linear; animation-iteration-count: 4; }
+@keyframes fall { to { transform: translateY(110vh) rotate(900deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .winner .trophy, .winner .name { animation: none; } }
 .chart { display: flex; flex-direction: column; gap: 10px; }
 .chart .line { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 16px; }
 .chart .label { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
