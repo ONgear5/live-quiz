@@ -1,5 +1,5 @@
 'use client'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { QRCodeSVG } from 'qrcode.react'
 import { useLive, useSecondsLeft, LETTERS, secs, place, Confetti } from '@/lib/live'
@@ -72,19 +72,20 @@ export default function Host() {
     return (
       <main className="screen">
         <div className="bar">
-          <span>Question {game.q_idx + 1} / {total}</span>
+          <span>Question {game.q_idx + 1} / {total} · ⭐ {q.points ?? 100} pts</span>
           {reveal ? <span>Scoreboard</span> : left !== null ? <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span> : <span>No timer</span>}
           <span>{answered} / {teams.length} answered</span>
         </div>
         <h1 className="qtext pre" style={reveal ? { fontSize: 34 } : undefined}>{q.text}</h1>
         {!reveal && q.image && <img className="qimg" src={q.image} alt="" />}
         {!reveal && <div className="center muted">{correct.length > 1 ? `Select ${correct.length} answers` : 'Select ONE answer'}</div>}
-        <div className="opts">
+        <div className={`opts ${q.optionImages ? 'imgs' : ''} ${reveal ? 'small' : ''}`}>
           {q.options.map((o, i) => (
             <div key={i} className={`opt o${i} ${reveal ? (correct.includes(i) ? 'right' : 'dim') : ''}`}
               style={reveal ? { padding: 14, fontSize: 24 } : undefined}>
               <b>{LETTERS[i]}</b>
-              {o}
+              {q.optionImages?.[i] && <img src={q.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
+              {o && <span>{o}</span>}
               {reveal && <span className="count">{correct.includes(i) && '✓ '}{counts[i]} teams</span>}
             </div>
           ))}
@@ -104,37 +105,61 @@ export default function Host() {
     )
   }
 
-  // ended
+  return <Final quiz={quiz} board={board} code={code} onBack={() => router.push('/admin')} />
+}
+
+// Final screen reveal, every 0.5s: everyone below 3rd → 🥉 → 🥈 → 🥇 → winner banner + confetti.
+const STEP_MS = 500
+function Final({ quiz, board, code, onBack }) {
+  const [step, setStep] = useState(0)
+  const done = step >= 5
+  useEffect(() => {
+    if (done) return
+    const t = setTimeout(() => setStep(s => s + 1), STEP_MS)
+    return () => clearTimeout(t)
+  }, [step, done])
+
+  const shownAt = rank => (rank > 3 ? 1 : 5 - rank) // rank 3 → step 2, 2 → 3, 1 → 4
   const max = Math.max(1, ...board.map(r => r.score))
   return (
     <main className="screen">
-      {board[0] && <Confetti />}
+      {done && board[0] && <Confetti key={`c${step}`} />}
       <h1 className="center">{quiz.title}: Final results</h1>
       {board[0] ? (
         <div className="winner">
           <div className="trophy">🏆</div>
           <div className="muted">And the winner is…</div>
-          <div className="name">{board[0].name}</div>
-          <div>{board[0].score} points in {secs(board[0].ms)}</div>
+          {done ? (
+            <>
+              <div className="name">{board[0].name}</div>
+              <div>{board[0].score} points in {secs(board[0].ms)}</div>
+            </>
+          ) : (
+            <div className="name drum">🥁</div>
+          )}
         </div>
       ) : (
         <p className="center muted">No teams played.</p>
       )}
       <div className="card chart">
-        {board.map(r => (
-          <div key={r.id} className="line">
-            <div className="label">{place(r.rank)} {r.name}</div>
-            <div>
-              <div className="fill" style={{ width: `${Math.max(2, (r.score / max) * 100)}%` }}>
-                {r.score} pts <span>· {secs(r.ms)}</span>
+        {board.map(r => {
+          const shown = step >= shownAt(r.rank)
+          return (
+            <div key={r.id} className={`line reveal ${shown ? 'in' : ''}`}>
+              <div className="label">{place(r.rank)} {r.name}</div>
+              <div>
+                <div className="fill" style={{ width: shown ? `${Math.max(2, (r.score / max) * 100)}%` : 0 }}>
+                  {r.score} pts <span>· {secs(r.ms)}</span>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
       <div className="actions">
         <button onClick={() => (window.location.href = `/api/host/${code}/csv`)}>⬇ Download results (CSV)</button>
-        <button className="ghost" onClick={() => router.push('/admin')}>Back to quizzes</button>
+        <button className="ghost" onClick={() => setStep(0)} disabled={!done}>↻ Replay</button>
+        <button className="ghost" onClick={onBack}>Back to quizzes</button>
       </div>
     </main>
   )

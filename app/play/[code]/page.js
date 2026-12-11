@@ -66,18 +66,20 @@ export default function Play() {
       <main className="phone">
         {head}
         <div className="row spread">
-          <span className="muted">Question {data.q_idx + 1} / {data.total}</span>
+          <span className="muted">Question {data.q_idx + 1} / {data.total} · ⭐ {q.points} pts</span>
           {left !== null && <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span>}
         </div>
         <div className="qtext pre">{q.text}</div>
         {q.image && <img className="qimg" src={q.image} alt="" />}
         <div className="muted">{multi ? `Select ${q.picks} answers, then tap Submit` : 'Select ONE answer, then tap Submit'}</div>
-        <div className="opts">
+        <div className={`opts ${q.optionImages ? 'imgs' : ''}`}>
           {q.options.map((o, i) => (
             <button key={i}
               className={`opt o${i} ${mine ? (mine.includes(i) ? 'right' : 'dim') : chosen.includes(i) ? 'right' : ''}`}
               disabled={locked} onClick={() => tap(i)} aria-pressed={chosen.includes(i)}>
-              <b>{LETTERS[i]}</b> {o}
+              <b>{LETTERS[i]}</b>
+              {q.optionImages?.[i] && <img src={q.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
+              {o && <span>{o}</span>}
             </button>
           ))}
         </div>
@@ -103,9 +105,9 @@ export default function Play() {
         {head}
         <div className="big-msg">
           <div className="badge">{mine === null ? '⏱️' : right ? '✅' : '❌'}</div>
-          <div>{mine === null ? 'No answer' : right ? 'Correct! +100' : 'Wrong'}</div>
+          <div>{mine === null ? 'No answer' : right ? `Correct! +${q.points}` : 'Wrong'}</div>
           {mine !== null && <p>⏱️ You answered in <b>{secs(data.myMs)}</b></p>}
-          <p className="muted">Answer: {data.correct.map(c => `${LETTERS[c]}. ${q.options[c]}`).join(' + ')}</p>
+          <p className="muted">Answer: {data.correct.map(c => LETTERS[c] + (q.options[c] ? `. ${q.options[c]}` : '')).join(' + ')}</p>
           <p>You are <b>#{data.me.rank}</b> of {data.me.of}</p>
           <p className="muted">Look at the main screen for the leaderboard</p>
         </div>

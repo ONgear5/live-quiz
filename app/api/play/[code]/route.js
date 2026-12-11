@@ -23,7 +23,10 @@ export async function GET(req, { params }) {
   const q = qs[g.q_idx]
   if (q && g.phase !== 'lobby') {
     // picks = how many options to select (reveals the count, not which ones)
-    out.question = { text: q.text, options: q.options, time: q.time, image: q.image, picks: correctOf(q).length }
+    out.question = {
+      text: q.text, options: q.options, optionImages: q.optionImages, time: q.time, image: q.image,
+      points: q.points ?? 100, picks: correctOf(q).length,
+    }
     if (g.phase !== 'question') out.correct = correctOf(q)
   }
 
@@ -88,7 +91,7 @@ export async function POST(req, { params }) {
       game_id: g.id,
       q_idx: g.q_idx,
       choice,
-      points: sameSet(choice, correct) ? 100 : 0, // multi-select: all-or-nothing
+      points: sameSet(choice, correct) ? q.points ?? 100 : 0, // multi-select: all-or-nothing
       ms: timed ? Math.min(Math.max(ms, 0), q.time * 1000) : Math.max(ms, 0),
     })
     if (error) return error.code === '23505' ? fail('Already answered.', 409) : fail(error.message, 500)
