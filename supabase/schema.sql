@@ -36,7 +36,9 @@ create table answers (
   team_id uuid not null references teams(id) on delete cascade,
   game_id uuid not null references games(id) on delete cascade,
   q_idx int not null,
-  choice int[] not null,          -- selected option indexes (several for multi-select)
+  choice int[],                   -- option indexes / order / pairs / tap point, per question type
+  value numeric,                  -- number and slider answers
+  text text,                      -- typed, word cloud and open-ended answers
   points int not null,
   ms int not null,
   primary key (team_id, q_idx)   -- one answer per team per question

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node lib/board.test.js"
+    "test": "node lib/board.test.js && node lib/qtypes.test.js"
   },
   "engines": {
     "node": ">=20.9"

@@ -1,6 +1,7 @@
 import { db, loadGame, fail } from '@/lib/db'
 import { isAdmin } from '@/lib/auth'
 import { leaderboard, closedCount } from '@/lib/board'
+import { publicView, summarize } from '@/lib/qtypes'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,17 +12,17 @@ export async function GET(req, { params }) {
   if (!g) return fail('Game not found', 404)
   const [{ data: teams }, { data: answers }] = await Promise.all([
     db().from('teams').select('id, name').eq('game_id', g.id).order('created_at'),
-    db().from('answers').select('team_id, q_idx, choice, points, ms').eq('game_id', g.id),
+    db().from('answers').select('team_id, q_idx, choice, value, text, points, ms').eq('game_id', g.id),
   ])
   const current = answers.filter(a => a.q_idx === g.q_idx)
-  const counts = [0, 0, 0, 0]
-  current.forEach(a => [].concat(a.choice).forEach(c => counts[c]++))
+  const q = g.quiz.questions[g.q_idx]
   return Response.json({
     game: { code: g.code, phase: g.phase, q_idx: g.q_idx, q_started_at: g.q_started_at },
     quiz: g.quiz,
     teams,
     answered: current.length,
-    counts,
+    view: q && publicView(q, `${g.id}:${g.q_idx}`), // shuffled like the phones, so the screen never gives the order away
+    summary: q && summarize(q, current),
     board: leaderboard(g.quiz.questions, teams, answers, closedCount(g)),
     serverNow: Date.now(),
   })

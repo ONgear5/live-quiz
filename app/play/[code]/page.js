@@ -19,8 +19,8 @@ export default function Play() {
   const { data, error, reload } = useLive(code, url, 5000)
   const left = useSecondsLeft(data?.phase === 'question' && data.timed && data.q_started_at, data?.question?.time, data?.offset)
 
-  const [picked, setPicked] = useState(null) // { q, choice } locks buttons instantly
-  const [sel, setSel] = useState({ q: null, list: [] }) // picks before Submit (can still change)
+  const [sent, setSent] = useState(null) // q_idx just submitted: locks instantly, before the server confirms
+  const [draft, setDraft] = useState({ q: null, v: null }) // answer being built (can change until Submit)
   const [msg, setMsg] = useState('')
   useEffect(() => setMsg(''), [data?.q_idx, data?.phase])
 
@@ -40,24 +40,18 @@ export default function Play() {
 
   if (data.phase === 'question') {
     const q = data.question
-    const mine = data.myChoice ?? (picked?.q === data.q_idx ? picked.choice : null)
-    const chosen = sel.q === data.q_idx ? sel.list : []
-    const multi = q.picks > 1
-    const locked = mine !== null || left === 0 // left is null when there is no timer
+    const done = !!data.mine || sent === data.q_idx
+    const locked = done || left === 0 // left is null when there is no timer
+    const v = draft.q === data.q_idx ? draft.v : startValue(q)
+    const setV = nv => setDraft({ q: data.q_idx, v: nv })
 
-    // Tapping only selects; nothing is sent until Submit.
-    function tap(i) {
-      const list = !multi ? [i] : chosen.includes(i) ? chosen.filter(x => x !== i) : [...chosen, i].slice(-q.picks)
-      setSel({ q: data.q_idx, list })
-    }
-
-    async function answer(choice) {
-      setPicked({ q: data.q_idx, choice })
-      const r = await fetch(`/api/play/${code}`, { method: 'POST', body: JSON.stringify({ type: 'answer', team, q_idx: data.q_idx, choice }) })
+    async function submit() {
+      setSent(data.q_idx)
+      const r = await fetch(`/api/play/${code}`, { method: 'POST', body: JSON.stringify({ type: 'answer', team, q_idx: data.q_idx, answer: v }) })
       if (!r.ok) {
         const j = await r.json()
         setMsg(j.error)
-        if (r.status !== 409) setPicked(null) // 409 = already answered: keep locked
+        if (r.status !== 409) setSent(null) // 409 = already answered: keep locked
       }
       reload()
     }
@@ -66,28 +60,16 @@ export default function Play() {
       <main className="phone">
         {head}
         <div className="row spread">
-          <span className="muted">Question {data.q_idx + 1} / {data.total} · ⭐ {q.points} pts</span>
+          <span className="muted">Question {data.q_idx + 1} / {data.total} · {q.scored ? `⭐ ${q.points} pts` : 'no points'}</span>
           {left !== null && <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span>}
         </div>
         <div className="qtext pre">{q.text}</div>
-        {q.image && <img className="qimg" src={q.image} alt="" />}
-        <div className="muted">{multi ? `Select ${q.picks} answers, then tap Submit` : 'Select ONE answer, then tap Submit'}</div>
-        <div className={`opts ${q.optionImages ? 'imgs' : ''}`}>
-          {q.options.map((o, i) => (
-            <button key={i}
-              className={`opt o${i} ${mine ? (mine.includes(i) ? 'right' : 'dim') : chosen.includes(i) ? 'right' : ''}`}
-              disabled={locked} onClick={() => tap(i)} aria-pressed={chosen.includes(i)}>
-              <b>{LETTERS[i]}</b>
-              {q.optionImages?.[i] && <img src={q.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
-              {o && <span>{o}</span>}
-            </button>
-          ))}
-        </div>
-        <button className="big" disabled={locked || chosen.length !== q.picks} onClick={() => answer(chosen)}>
-          Submit
-        </button>
+        {q.image && q.type !== 'hotspot' && <img className="qimg" src={q.image} alt="" />}
+        <AnswerInput q={q} v={v} setV={setV} locked={locked} mine={data.myChoice} />
+        {done && data.mine && !CHOICE.includes(q.type) && <p className="center">Your answer: <b>{data.mine.text}</b></p>}
+        <button className="big" disabled={locked || !ready(q, v)} onClick={submit}>Submit</button>
         <p className="center muted">
-          {mine
+          {done
             ? `Answer submitted${data.myMs !== null ? ` in ${secs(data.myMs)}` : ''}. Waiting for results…`
             : left === 0 ? "Time's up!" : ''}
         </p>
@@ -98,18 +80,30 @@ export default function Play() {
 
   if (data.phase === 'reveal') {
     const q = data.question
-    const mine = data.myChoice
-    const right = mine && String([...mine].sort()) === String(data.correct)
+    const pts = data.mine?.points ?? 0
+    const [icon, line] = !data.mine ? ['⏱️', 'No answer']
+      : !q.scored ? ['🙌', 'Thanks for answering!']
+      : pts >= q.points ? ['✅', `Correct! +${pts}`]
+      : pts > 0 ? ['🟡', `Partly right: +${pts}`]
+      : ['❌', 'Wrong']
     return (
       <main className="phone">
         {head}
         <div className="big-msg">
-          <div className="badge">{mine === null ? '⏱️' : right ? '✅' : '❌'}</div>
-          <div>{mine === null ? 'No answer' : right ? `Correct! +${q.points}` : 'Wrong'}</div>
-          {mine !== null && <p>⏱️ You answered in <b>{secs(data.myMs)}</b></p>}
-          <p className="muted">Answer: {data.correct.map(c => LETTERS[c] + (q.options[c] ? `. ${q.options[c]}` : '')).join(' + ')}</p>
+          <div className="badge">{icon}</div>
+          <div>{line}</div>
+          {data.mine && <p>⏱️ You answered in <b>{secs(data.myMs)}</b></p>}
+          {data.mine && q.type !== 'hotspot' && <p className="muted">Your answer: {data.mine.text}</p>}
+          {data.correctText && <p className="muted">Correct answer: {data.correctText}</p>}
+          {q.type === 'hotspot' && (
+            <div className="hotspot" style={{ fontSize: 16 }}>
+              <img src={q.image} alt="" />
+              <span className="ring" style={{ left: `${data.target.x}%`, top: `${data.target.y}%`, width: `${data.target.r * 2}%` }} />
+              {data.myChoice && <span className="pin" style={{ left: `${data.myChoice[0] / 10}%`, top: `${data.myChoice[1] / 10}%` }} />}
+            </div>
+          )}
           <p>You are <b>#{data.me.rank}</b> of {data.me.of}</p>
-          <p className="muted">Look at the main screen for the leaderboard</p>
+          <p className="muted">Look at the main screen for the results</p>
         </div>
       </main>
     )
@@ -179,4 +173,133 @@ function Join({ code, data, onJoined }) {
       </form>
     </main>
   )
+}
+
+const CHOICE = ['single', 'multiple', 'truefalse', 'picture', 'poll']
+
+function startValue(q) {
+  if (q.type === 'sequence') return q.items.map((_, i) => i)
+  if (q.type === 'match') return q.left.map(() => -1)
+  if (q.type === 'slider') return q.min
+  if (q.type === 'wordcloud') return Array(q.words).fill('')
+  if (CHOICE.includes(q.type)) return []
+  return q.type === 'hotspot' || q.type === 'rating' ? null : ''
+}
+
+function ready(q, v) {
+  if (CHOICE.includes(q.type)) return v.length === q.picks
+  if (q.type === 'match') return v.every(x => x >= 0)
+  if (q.type === 'number') return v !== '' && Number.isFinite(Number(v))
+  if (q.type === 'wordcloud') return v.some(w => w.trim())
+  if (q.type === 'text' || q.type === 'open') return v.trim() !== ''
+  return v !== null
+}
+
+// The answer area for each question type. Tapping only changes the draft; nothing is sent until Submit.
+function AnswerInput({ q, v, setV, locked, mine }) {
+  if (CHOICE.includes(q.type)) {
+    const multi = q.picks > 1
+    const tap = i => setV(!multi ? [i] : v.includes(i) ? v.filter(x => x !== i) : [...v, i].slice(-q.picks))
+    const shown = mine || v
+    return (
+      <>
+        <div className="muted">{multi ? `Select ${q.picks} answers, then tap Submit` : 'Select ONE answer, then tap Submit'}</div>
+        <div className={`opts ${q.optionImages ? 'imgs' : ''}`}>
+          {q.options.map((o, i) => (
+            <button key={i} className={`opt o${i} ${shown.includes(i) ? 'right' : mine ? 'dim' : ''}`}
+              disabled={locked} onClick={() => tap(i)} aria-pressed={shown.includes(i)}>
+              <b>{LETTERS[i]}</b>
+              {q.optionImages?.[i] && <img src={q.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
+              {o && <span>{o}</span>}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+  }
+  if (locked) return null // the submitted answer is shown as text
+  switch (q.type) {
+    case 'sequence': {
+      const swap = (k, d) => { const n = [...v]; [n[k], n[k + d]] = [n[k + d], n[k]]; setV(n) }
+      return (
+        <>
+          <div className="muted">Put these in the right order (first at the top), then tap Submit</div>
+          {v.map((it, k) => (
+            <div key={it} className="seq">
+              <b>{k + 1}</b><span>{q.items[it]}</span>
+              <button className="ghost" disabled={k === 0} onClick={() => swap(k, -1)} aria-label="Move up">▲</button>
+              <button className="ghost" disabled={k === v.length - 1} onClick={() => swap(k, 1)} aria-label="Move down">▼</button>
+            </div>
+          ))}
+        </>
+      )
+    }
+    case 'match':
+      return (
+        <>
+          <div className="muted">Match each item, then tap Submit</div>
+          {q.left.map((l, k) => (
+            <div key={k} className="seq">
+              <span>{l}</span>
+              <select value={v[k]} onChange={e => setV(v.map((x, j) => (j === k ? Number(e.target.value) : x)))} aria-label={`Match for ${l}`}>
+                <option value={-1} disabled>Choose…</option>
+                {q.right.map((r, i) => <option key={i} value={i}>{r}</option>)}
+              </select>
+            </div>
+          ))}
+        </>
+      )
+    case 'text':
+    case 'open':
+      return q.type === 'text'
+        ? <input value={v} maxLength={60} placeholder="Type your answer" onChange={e => setV(e.target.value)} autoComplete="off" />
+        : <textarea rows={4} value={v} maxLength={200} placeholder="Type your answer" onChange={e => setV(e.target.value)} />
+    case 'number':
+      return (
+        <div className="row" style={{ flexWrap: 'nowrap' }}>
+          <input type="number" inputMode="decimal" step="any" value={v} placeholder="Your number" onChange={e => setV(e.target.value)} />
+          {q.unit && <span>{q.unit}</span>}
+        </div>
+      )
+    case 'slider':
+      return (
+        <>
+          <div className="qtext" style={{ textAlign: 'center', fontSize: 40 }}>{v}{q.unit ? ` ${q.unit}` : ''}</div>
+          <input type="range" min={q.min} max={q.max} step={q.step} value={v} onChange={e => setV(Number(e.target.value))} aria-label="Your answer" />
+          <div className="row spread muted"><span>{q.min}</span><span>{q.max}</span></div>
+        </>
+      )
+    case 'hotspot': {
+      const tap = e => {
+        const b = e.currentTarget.getBoundingClientRect()
+        setV([((e.clientX - b.left) / b.width) * 100, ((e.clientY - b.top) / b.height) * 100])
+      }
+      return (
+        <>
+          <div className="muted">Tap the right spot on the image, then tap Submit</div>
+          <div className="hotspot" onClick={tap}>
+            <img src={q.image} alt="" />
+            {v && <span className="pin" style={{ left: `${v[0]}%`, top: `${v[1]}%` }} />}
+          </div>
+        </>
+      )
+    }
+    case 'rating':
+      return (
+        <>
+          <div className="rating">
+            {Array.from({ length: q.scale }, (_, i) => (
+              <button key={i} className={v === i + 1 ? '' : 'ghost'} onClick={() => setV(i + 1)}>{i + 1}</button>
+            ))}
+          </div>
+          <div className="row spread muted"><span>{q.lowLabel}</span><span>{q.highLabel}</span></div>
+        </>
+      )
+    case 'wordcloud':
+      return v.map((w, k) => (
+        <input key={k} value={w} maxLength={25} placeholder={`Word ${k + 1}`} autoComplete="off"
+          onChange={e => setV(v.map((x, j) => (j === k ? e.target.value : x)))} />
+      ))
+  }
+  return null
 }

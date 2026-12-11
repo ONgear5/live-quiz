@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { QRCodeSVG } from 'qrcode.react'
 import { useLive, useSecondsLeft, LETTERS, secs, place, Confetti } from '@/lib/live'
-import { correctOf } from '@/lib/board'
+import { correctOf, correctText } from '@/lib/qtypes'
 
 // The projector screen. Organiser drives the game from here.
 export default function Host() {
@@ -32,7 +32,7 @@ export default function Host() {
 
   if (!data) return <main className="screen">{error ? <p className="error">{error.message}</p> : <p className="muted">Loading…</p>}</main>
 
-  const { quiz, teams, answered, counts, board } = data
+  const { quiz, teams, answered, view, summary, board } = data
   const total = quiz.questions.length
   const isLast = game.q_idx + 1 >= total
   const stop = () => confirm('Stop the quiz and show final results?') && act('end')
@@ -68,35 +68,24 @@ export default function Host() {
 
   if (game.phase === 'question' || game.phase === 'reveal') {
     const reveal = game.phase === 'reveal'
-    const correct = correctOf(q)
+    const live = ['wordcloud', 'open'].includes(view.type) // answers appear as they come in
     return (
       <main className="screen">
         <div className="bar">
-          <span>Question {game.q_idx + 1} / {total} · ⭐ {q.points ?? 100} pts</span>
-          {reveal ? <span>Scoreboard</span> : left !== null ? <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span> : <span>No timer</span>}
+          <span>Question {game.q_idx + 1} / {total} · {view.scored ? `⭐ ${view.points} pts` : 'no points'}</span>
+          {reveal ? <span>Results</span> : left !== null ? <span className={`timer ${left <= 5 ? 'low' : ''}`}>{left}</span> : <span>No timer</span>}
           <span>{answered} / {teams.length} answered</span>
         </div>
         <h1 className="qtext pre" style={reveal ? { fontSize: 34 } : undefined}>{q.text}</h1>
-        {!reveal && q.image && <img className="qimg" src={q.image} alt="" />}
-        {!reveal && <div className="center muted">{correct.length > 1 ? `Select ${correct.length} answers` : 'Select ONE answer'}</div>}
-        <div className={`opts ${q.optionImages ? 'imgs' : ''} ${reveal ? 'small' : ''}`}>
-          {q.options.map((o, i) => (
-            <div key={i} className={`opt o${i} ${reveal ? (correct.includes(i) ? 'right' : 'dim') : ''}`}
-              style={reveal ? { padding: 14, fontSize: 24 } : undefined}>
-              <b>{LETTERS[i]}</b>
-              {q.optionImages?.[i] && <img src={q.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
-              {o && <span>{o}</span>}
-              {reveal && <span className="count">{correct.includes(i) && '✓ '}{counts[i]} teams</span>}
-            </div>
-          ))}
-        </div>
-        {reveal && <Board rows={board} />}
+        {!reveal && q.image && view.type !== 'hotspot' && <img className="qimg" src={q.image} alt="" />}
+        {reveal || live ? <Results key={game.q_idx} q={q} view={view} s={summary} answered={answered} reveal={reveal} /> : <Prompt view={view} />}
+        {reveal && view.scored && <Board rows={board} />}
         <div className="actions">
           {reveal ? (
             <button className="big" onClick={() => act('next')}>{isLast ? 'Final results 🏆' : 'Next question ▶'}</button>
           ) : (
             <button className={timed ? 'ghost' : 'big'} onClick={() => act('reveal')}>
-              {timed ? 'End question now' : 'End question ▶ Scoreboard'}
+              {timed ? 'End question now' : 'End question ▶ Results'}
             </button>
           )}
           {!(reveal && isLast) && <button className="ghost" onClick={stop}>Stop quiz</button>}
@@ -182,4 +171,123 @@ function Board({ rows }) {
       </table>
     </div>
   )
+}
+
+const CHOICE = ['single', 'multiple', 'truefalse', 'picture', 'poll']
+
+// While the question is open: what teams are answering (never the answer; orders are shuffled).
+function Prompt({ view: v }) {
+  if (CHOICE.includes(v.type)) return (
+    <>
+      <div className="center muted">{v.picks > 1 ? `Select ${v.picks} answers` : 'Select ONE answer'}</div>
+      <Options v={v} />
+    </>
+  )
+  switch (v.type) {
+    case 'sequence':
+      return <><div className="center muted">Put these in the right order</div><ul className="plain">{v.items.map(it => <li key={it}>{it}</li>)}</ul></>
+    case 'match':
+      return (
+        <div className="lobby">
+          <ul className="plain">{v.left.map(l => <li key={l}>{l}</li>)}</ul>
+          <ul className="plain">{v.right.map(r => <li key={r}>{r}</li>)}</ul>
+        </div>
+      )
+    case 'text': return <div className="center muted">Type the answer on your phone</div>
+    case 'number': return <div className="center muted">Enter a number{v.unit ? ` (${v.unit})` : ''} on your phone</div>
+    case 'slider': return <div className="center muted">Pick a value from {v.min} to {v.max}{v.unit ? ` ${v.unit}` : ''} on your phone</div>
+    case 'hotspot': return <><div className="center muted">Tap the right spot on your phone</div><div className="hotspot big"><img src={v.image} alt="" /></div></>
+    case 'rating': return <div className="center muted">Rate 1–{v.scale}: {v.lowLabel} … {v.highLabel}</div>
+  }
+  return null
+}
+
+function Options({ v, correct = [], counts }) {
+  return (
+    <div className={`opts ${v.optionImages ? 'imgs' : ''} ${counts ? 'small' : ''}`}>
+      {v.options.map((o, i) => (
+        <div key={i} className={`opt o${i} ${counts && v.scored ? (correct.includes(i) ? 'right' : 'dim') : ''}`}
+          style={counts ? { padding: 14, fontSize: 24 } : undefined}>
+          <b>{LETTERS[i]}</b>
+          {v.optionImages?.[i] && <img src={v.optionImages[i]} alt={o || `Option ${LETTERS[i]}`} />}
+          {o && <span>{o}</span>}
+          {counts && <span className="count">{correct.includes(i) && '✓ '}{counts[i]} teams</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const Bars = ({ rows }) => {
+  const max = Math.max(1, ...rows.map(r => r.n))
+  return (
+    <div className="bars">
+      {rows.map((r, i) => (
+        <div key={i} className={`hbar ${r.correct ? 'ok' : ''}`}>
+          <span>{r.label}</span>
+          <div><i style={{ width: `${(r.n / max) * 100}%` }} /></div>
+          <b>{r.n}</b>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// After the question closes (and live for word cloud / open-ended).
+function Results({ q, view: v, s, answered, reveal }) {
+  const [hidden, setHidden] = useState([]) // organiser can hide an entry from the screen
+  const hide = k => setHidden(h => [...h, k])
+  const pct = n => (answered ? Math.round((n / answered) * 100) : 0)
+  const answer = reveal && v.scored && <div className="center answer">✓ {correctText(q)}</div>
+  if (CHOICE.includes(v.type)) return <Options v={v} correct={correctOf(q)} counts={s.counts} />
+  switch (v.type) {
+    case 'sequence':
+      return <>{answer}<div className="center muted">{s.full} of {answered} teams ({pct(s.full)}%) got the exact order</div></>
+    case 'match':
+      return <>{answer}<Bars rows={q.left.map((l, i) => ({ label: `${l} → ${q.right[i]}`, n: s.perPair[i], correct: true }))} />
+        <div className="center muted">{s.full} teams matched every pair</div></>
+    case 'text':
+      return <>{answer}<Bars rows={s.groups.map(g => ({ label: g.text, n: g.n, correct: g.correct }))} /></>
+    case 'number':
+    case 'slider':
+      return <>{answer}<div className="center muted">{s.full} of {answered} in range{s.avg !== null && ` · average ${+s.avg.toFixed(2)}`}</div>
+        <Bars rows={s.values.slice(0, 12).map(x => ({ label: `${x.value}${q.unit ? ' ' + q.unit : ''}`, n: x.n, correct: x.correct }))} /></>
+    case 'hotspot':
+      return (
+        <>
+          <div className="center muted">{s.full} of {answered} teams hit the spot</div>
+          <div className="hotspot big">
+            <img src={q.image} alt="" />
+            <span className="ring" style={{ left: `${q.target.x}%`, top: `${q.target.y}%`, width: `${q.target.r * 2}%` }} />
+            {s.taps.map((t, i) => <span key={i} className={`pin ${t.hit ? 'hit' : ''}`} style={{ left: `${t.x}%`, top: `${t.y}%` }} />)}
+          </div>
+        </>
+      )
+    case 'rating':
+      return <><div className="center answer">Average {s.avg === null ? '–' : s.avg.toFixed(1)} / {q.scale}</div>
+        <Bars rows={s.counts.map((n, i) => ({ label: String(i + 1), n }))} /></>
+    case 'wordcloud': {
+      const words = s.words.filter(w => !hidden.includes(w.key))
+      const max = Math.max(1, ...words.map(w => w.n))
+      return (
+        <div className="cloud">
+          {words.map(w => (
+            <button key={w.key} className="word" title="Click to hide" onClick={() => hide(w.key)}
+              style={{ fontSize: 18 + (w.n / max) * 46 }}>{w.key}</button>
+          ))}
+          {!words.length && <span className="muted">Words appear here as teams answer…</span>}
+        </div>
+      )
+    }
+    case 'open':
+      return (
+        <div className="texts">
+          {s.texts.filter(t => !hidden.includes(t.id)).map(t => (
+            <div key={t.id} className="card">{t.text} <button className="ghost" onClick={() => hide(t.id)} aria-label="Hide">✕</button></div>
+          ))}
+          {!s.texts.length && <span className="muted">Answers appear here as teams send them…</span>}
+        </div>
+      )
+  }
+  return null
 }

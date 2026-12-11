@@ -1,5 +1,6 @@
 import { db, loadGame, fail } from '@/lib/db'
-import { leaderboard, closedCount, correctOf, normChoice, sameSet } from '@/lib/board'
+import { leaderboard, closedCount } from '@/lib/board'
+import { publicView, readAnswer, pointsFor, correctOf, correctText, formatAnswer, typeOf } from '@/lib/qtypes'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,13 +22,15 @@ export async function GET(req, { params }) {
     serverNow: Date.now(),
   }
   const q = qs[g.q_idx]
+  const seed = `${g.id}:${g.q_idx}` // same shuffle on every phone
   if (q && g.phase !== 'lobby') {
-    // picks = how many options to select (reveals the count, not which ones)
-    out.question = {
-      text: q.text, options: q.options, optionImages: q.optionImages, time: q.time, image: q.image,
-      points: q.points ?? 100, picks: correctOf(q).length,
+    out.question = publicView(q, seed)
+    // After the question closes: the answer, for the result screen.
+    if (g.phase !== 'question') {
+      out.correct = correctOf(q)
+      out.correctText = correctText(q)
+      if (typeOf(q) === 'hotspot') out.target = q.target
     }
-    if (g.phase !== 'question') out.correct = correctOf(q)
   }
 
   const { data: teams } = await db().from('teams').select('id, name').eq('game_id', g.id)
@@ -38,20 +41,21 @@ export async function GET(req, { params }) {
     const taken = new Set(teams.map(t => t.name.toLowerCase()))
     out.teamNames = (g.quiz.team_names || []).filter(n => !taken.has(n.toLowerCase()))
   } else {
-    const { data: answers } = await db().from('answers').select('team_id, q_idx, choice, points, ms').eq('game_id', g.id)
+    const { data: answers } = await db().from('answers').select('team_id, q_idx, choice, value, text, points, ms').eq('game_id', g.id)
     const board = leaderboard(qs, teams, answers, closedCount(g))
     const row = board.find(r => r.id === teamId)
     out.team = me.name
     const mine = answers.find(a => a.team_id === teamId && a.q_idx === g.q_idx)
     out.myChoice = mine?.choice ?? null
     out.myMs = mine?.ms ?? null
+    if (mine) out.mine = { text: formatAnswer(q, mine), points: mine.points }
     out.me = { rank: row.rank, score: row.score, ms: row.ms, of: board.length }
     if (g.phase === 'ended') out.winner = board[0]?.name
   }
   return Response.json(out)
 }
 
-// { type: 'join', name, email } | { type: 'answer', team, q_idx, choice }
+// { type: 'join', name, email } | { type: 'answer', team, q_idx, answer } (answer shape depends on question type)
 export async function POST(req, { params }) {
   const g = await loadGame((await params).code)
   if (!g) return fail('Quiz not found. Check the code.', 404)
@@ -78,10 +82,8 @@ export async function POST(req, { params }) {
     const ms = Date.now() - Date.parse(g.q_started_at)
     const timed = g.quiz.use_timer !== false
     if (timed && ms > q.time * 1000 + 1500) return fail("Time's up!") // 1.5s grace for network lag
-    const correct = correctOf(q)
-    const choice = normChoice(b.choice)
-    if (choice.length !== correct.length) return fail(`Select ${correct.length} answer(s).`)
-    if (choice.some(c => !Number.isInteger(c) || c < 0 || c >= q.options.length)) return fail('Invalid option.')
+    const ans = readAnswer(q, b.answer ?? b.choice, `${g.id}:${g.q_idx}`)
+    if (ans.error) return fail(ans.error)
     if (!UUID.test(String(b.team))) return fail('Join the quiz first.', 401)
     const { data: team } = await db().from('teams').select('id').eq('id', b.team).eq('game_id', g.id).maybeSingle()
     if (!team) return fail('Join the quiz first.', 401)
@@ -90,8 +92,8 @@ export async function POST(req, { params }) {
       team_id: team.id,
       game_id: g.id,
       q_idx: g.q_idx,
-      choice,
-      points: sameSet(choice, correct) ? q.points ?? 100 : 0, // multi-select: all-or-nothing
+      ...ans,
+      points: pointsFor(q, ans),
       ms: timed ? Math.min(Math.max(ms, 0), q.time * 1000) : Math.max(ms, 0),
     })
     if (error) return error.code === '23505' ? fail('Already answered.', 409) : fail(error.message, 500)
